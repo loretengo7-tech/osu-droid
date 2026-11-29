@@ -11,6 +11,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: osu-droid-ios-app-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-ios-app:
     runs-on: macos-26
@@ -41,5 +45,39 @@ jobs:
           xcodebuild -project ios-app/OsuDroidIOS.xcodeproj -scheme OsuDroidIOS \
             -configuration Release -destination 'generic/platform=iOS' \
             -derivedDataPath "$RUNNER_TEMP/osudroid-ios-build" \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            MARKETING_VERSION=0.1.0 CURRENT_PROJECT_VERSION=1 build
           test -x "$RUNNER_TEMP/osudroid-ios-build/Build/Products/Release-iphoneos/OsuDroidIOS.app/OsuDroidIOS"
+
+      - name: Package the unsigned IPA
+        shell: bash
+        run: |
+          app="$RUNNER_TEMP/osudroid-ios-build/Build/Products/Release-iphoneos/OsuDroidIOS.app"
+          output="$RUNNER_TEMP/osudroid-ipa"
+          mkdir -p "$output/Payload"
+          ditto "$app" "$output/Payload/OsuDroidIOS.app"
+          package="$output/Payload/OsuDroidIOS.app"
+          executable="$package/OsuDroidIOS"
+          test "$(xcrun lipo -archs "$executable")" = arm64
+          xcrun vtool -show-build "$executable" | grep -Ei 'platform[[:space:]]+IOS$'
+          if codesign --display "$executable" >/dev/null 2>&1; then
+            codesign --remove-signature "$executable"
+          fi
+          if codesign --display "$executable" >/dev/null 2>&1; then
+            exit 1
+          fi
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$package/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$package/Info.plist"
+          test ! -e "$package/_CodeSignature"
+          test ! -e "$package/embedded.mobileprovision"
+          (
+            cd "$output"
+            zip -q -r OsuDroidIOS-unsigned.ipa Payload
+          )
+          unzip -t "$output/OsuDroidIOS-unsigned.ipa"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: OsuDroidIOS-unsigned
+          path: ${{ runner.temp }}/osudroid-ipa/OsuDroidIOS-unsigned.ipa
+          if-no-files-found: error
