@@ -53,16 +53,20 @@ internal class IosObjectParser(
 
     fun addTimingPoint(line: String) {
         val columns = line.split(',', limit = 8)
-        val time = columns.getOrNull(0)?.trim()?.toDoubleOrNull()?.takeIf { it.isFinite() } ?: return
-        val beat = columns.getOrNull(1)?.trim()?.toDoubleOrNull() ?: return
+        val time = columns.getOrNull(0)?.trim()?.toDoubleOrNull()
+            ?.takeIf { it.isFinite() && it in -86_400_000.0..86_400_000.0 } ?: return
+        val beat = columns.getOrNull(1)?.trim()?.toDoubleOrNull()
+            ?.takeIf { it.isFinite() && it != 0.0 && it in -60_000.0..60_000.0 } ?: return
+        val effectiveTime = time + offset
         val uninherited = columns.getOrNull(6)?.trim()?.let { it == "1" } ?: true
-        if (uninherited && beat > 0 && beat.isFinite()) {
-            val meter = columns.getOrNull(2)?.trim()?.toIntOrNull()?.coerceAtLeast(1) ?: 4
-            timing.add(TimingControlPoint(time + offset, beat, meter))
+
+        if (uninherited && beat > 0) {
+            val meter = columns.getOrNull(2)?.trim()?.toIntOrNull()?.coerceIn(1, 64) ?: 4
+            timing.add(TimingControlPoint(effectiveTime, beat, meter))
         }
 
         val speedMultiplier = if (beat < 0) (-100 / beat).coerceIn(0.1, 10.0) else 1.0
-        difficulty.add(DifficultyControlPoint(time + offset, speedMultiplier, !beat.isNaN()))
+        difficulty.add(DifficultyControlPoint(effectiveTime, speedMultiplier, true))
     }
 
     fun parse(line: String): IosBeatmapObject? {
