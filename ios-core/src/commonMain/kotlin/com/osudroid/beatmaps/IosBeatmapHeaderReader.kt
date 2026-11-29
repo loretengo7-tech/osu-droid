@@ -1,12 +1,5 @@
 package com.osudroid.beatmaps
 
-class IosBeatmapCircle(
-    val x: Double,
-    val y: Double,
-    val time: Double,
-    val comboNumber: Int
-)
-
 class IosBeatmapHeader(
     val title: String,
     val artist: String,
@@ -19,8 +12,8 @@ class IosBeatmapHeader(
     val preempt: Double,
     val scoreMultiplier: Double,
     val circleRadius: Double,
-    val circles: List<IosBeatmapCircle>,
-    val supportsCirclePlay: Boolean
+    val objects: List<IosBeatmapObject>,
+    val supportsPlay: Boolean
 )
 
 /** Loads the map data used by the iOS circle gameplay adapter. */
@@ -36,9 +29,8 @@ class IosBeatmapHeaderReader {
         val general = mutableMapOf<String, String>()
         val metadata = mutableMapOf<String, String>()
         val difficulty = mutableMapOf<String, String>()
-        val circles = mutableListOf<IosBeatmapCircle>()
-        var hasUnsupportedObjects = false
-        var comboNumber = 0
+        val timingLines = mutableListOf<String>()
+        val objectLines = mutableListOf<String>()
 
         for (rawLine in lines) {
             if (rawLine.startsWith(" ") || rawLine.startsWith("_")) continue
@@ -50,21 +42,8 @@ class IosBeatmapHeaderReader {
                 continue
             }
 
-            if (section == "HitObjects") {
-                val parts = line.split(',', limit = 5)
-                val type = parts.getOrNull(3)?.trim()?.toIntOrNull()
-                val x = parts.getOrNull(0)?.trim()?.toDoubleOrNull()
-                val y = parts.getOrNull(1)?.trim()?.toDoubleOrNull()
-                val time = parts.getOrNull(2)?.trim()?.toDoubleOrNull()
-                if (type == null || (type and 0b10001011) != 1 ||
-                    x == null || !x.isFinite() || y == null || !y.isFinite() ||
-                    time == null || !time.isFinite() || time !in 0.0..86_400_000.0) {
-                    hasUnsupportedObjects = true
-                    continue
-                }
-                comboNumber = if ((type and 4) != 0) 1 else comboNumber + 1
-                val offsetTime = time + if (format < 5) 24.0 else 0.0
-                circles.add(IosBeatmapCircle(x.coerceIn(0.0, 512.0), y.coerceIn(0.0, 512.0), offsetTime, comboNumber))
+            if (section == "HitObjects" || section == "TimingPoints") {
+                if (section == "HitObjects") objectLines.add(line) else timingLines.add(line)
                 continue
             }
 
@@ -87,6 +66,11 @@ class IosBeatmapHeaderReader {
         val cs = difficulty.number("CircleSize")
         val hp = difficulty.number("HPDrainRate")
         val window = DroidHitWindow(od)
+        val objectParser = IosObjectParser(
+            format, od, difficulty.sliderNumber("SliderMultiplier"), difficulty.sliderNumber("SliderTickRate")
+        )
+        timingLines.forEach(objectParser::addTimingPoint)
+        val objects = objectLines.mapNotNull(objectParser::parse).sortedBy { it.time }
 
         // Default (unmodded) approach timing and ScoreV1 difficulty factor from the Android game.
         val preempt = if (ar > 5.0) 1200.0 - 150.0 * (ar - 5.0) else 1800.0 - 120.0 * ar
@@ -104,11 +88,14 @@ class IosBeatmapHeaderReader {
             preempt,
             scoreMultiplier,
             32.0 * (1.0 - 0.7 * (cs - 5.0) / 5.0),
-            circles.sortedBy { it.time },
-            circles.isNotEmpty() && !hasUnsupportedObjects
+            objects,
+            objects.isNotEmpty() && objects.size == objectLines.size
         )
     }
 
     private fun Map<String, String>.number(key: String, default: Double = 5.0) =
         get(key)?.toDoubleOrNull()?.takeIf { it.isFinite() }?.coerceIn(0.0, 10.0) ?: default
+
+    private fun Map<String, String>.sliderNumber(key: String) =
+        get(key)?.toDoubleOrNull()?.takeIf { it.isFinite() }?.coerceIn(0.1, 100.0) ?: 1.0
 }

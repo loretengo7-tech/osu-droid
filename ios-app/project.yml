@@ -13,6 +13,7 @@ targets:
     sources:
       - OsuDroidIOS.swift
       - LocalContent.swift
+      - Playfield.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: tech.loretengo7.osudroid.ios
