@@ -40,6 +40,21 @@ class IosBeatmapObjectTest {
         assertEquals(3, map.objects.size)
     }
 
+    @Test
+    fun ignoresNonFiniteAndOutOfRangeTimingPoints() {
+        val malformedTiming = chart.replace(
+            "1000,-50,4,1,0,100,0,0",
+            "NaN,500,4,1,0,100,1,0\n" +
+                "2000,Infinity,4,1,0,100,1,0\n" +
+                "3000,-Infinity,4,1,0,100,0,0\n" +
+                "4000,-50,4,1,0,100,0,0"
+        )
+        val map = IosBeatmapHeaderReader().read(malformedTiming)!!
+        assertTrue(map.supportsPlay)
+        assertEquals(3, map.objects.size)
+        assertEquals(500.0, map.objects[1].slider!!.duration, 1e-6)
+    }
+
     private val chart = """
         osu file format v14
         [General]
