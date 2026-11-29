@@ -58,6 +58,10 @@ jobs:
           ditto "$app" "$output/Payload/OsuDroidIOS.app"
           package="$output/Payload/OsuDroidIOS.app"
           executable="$package/OsuDroidIOS"
+          mkdir -p "$package/Licenses"
+          cp LICENSE.md "$package/Licenses/osu-droid.txt"
+          cp "$RUNNER_TEMP/osudroid-ios-build/SourcePackages/checkouts/ZIPFoundation/LICENSE" \
+            "$package/Licenses/ZIPFoundation.txt"
           test "$(xcrun lipo -archs "$executable")" = arm64
           xcrun vtool -show-build "$executable" | grep -Ei 'platform[[:space:]]+IOS$'
           if codesign --display "$executable" >/dev/null 2>&1; then
@@ -90,23 +94,26 @@ jobs:
           xcodebuild -project ios-app/OsuDroidIOS.xcodeproj -scheme OsuDroidIOS \
             -configuration Release -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath "$RUNNER_TEMP/osudroid-ios-build" \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+          sdk="$(xcrun --sdk iphonesimulator --show-sdk-version)"
           device="$(xcrun simctl list devices available --json | python3 -c '
           import json, sys
           runtimes = json.load(sys.stdin)["devices"]
+          sdk = tuple(int(part) for part in sys.argv[1].split("."))
           def version(runtime):
               return tuple(int(part) for part in runtime.split(".iOS-", 1)[1].split("-"))
           device = next(
-              (d for r in sorted((r for r in runtimes if ".iOS-" in r), key=version, reverse=True)
+              (d for r in sorted((r for r in runtimes if ".iOS-" in r and version(r)[:2] <= sdk[:2]), key=version, reverse=True)
                for d in runtimes[r] if d["name"].startswith("iPhone")),
               None,
           )
           if device is None:
               sys.exit("No available iPhone simulator runtime")
           print(device["udid"])
-          ')"
+          ' "$sdk")"
           xcrun simctl bootstatus "$device" -b
           trap 'xcrun simctl shutdown "$device" || true' EXIT
           app="$RUNNER_TEMP/osudroid-ios-build/Build/Products/Release-iphonesimulator/OsuDroidIOS.app"
+          codesign --force --sign - "$app"
           xcrun simctl install "$device" "$app"
           xcrun simctl launch "$device" tech.loretengo7.osudroid.ios

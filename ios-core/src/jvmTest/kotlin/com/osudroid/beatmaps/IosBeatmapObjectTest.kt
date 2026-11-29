@@ -13,6 +13,7 @@ class IosBeatmapObjectTest {
         assertTrue(map.supportsPlay)
         assertEquals("audio.mp3", map.audioFilename)
         assertEquals(75.0, map.greatWindow, 0.0)
+        assertEquals(62.738, map.circleRadius, 0.01)
         assertEquals(3, map.objects.size)
 
         val circle = map.objects[0]

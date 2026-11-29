@@ -73,7 +73,10 @@ class IosBeatmapHeaderReader {
         val objects = objectLines.mapNotNull(objectParser::parse).sortedBy { it.time }
 
         // Default (unmodded) approach timing and ScoreV1 difficulty factor from the Android game.
-        val preempt = if (ar > 5.0) 1200.0 - 150.0 * (ar - 5.0) else 1800.0 - 120.0 * ar
+        val preempt = (if (ar > 5.0) 1200.0 - 150.0 * (ar - 5.0) else 1800.0 - 120.0 * ar).toInt().toDouble()
+        // Same unmodded droid scale as CircleSizeCalculator.droidCSToDroidScale.
+        val standardCS = cs.toFloat() - 6.855634f
+        val droidScale = ((1 - 0.7f * (standardCS - 5) / 5) / 2 * 1.00041f).coerceAtLeast(0.001f)
         val scoreMultiplier = 1.0 + od / 10.0 + hp / 10.0 + (cs - 3.0) / 4.0
 
         return IosBeatmapHeader(
@@ -87,7 +90,7 @@ class IosBeatmapHeaderReader {
             general["AudioLeadIn"]?.toDoubleOrNull()?.takeIf { it.isFinite() }?.coerceIn(0.0, 30_000.0) ?: 0.0,
             preempt,
             scoreMultiplier,
-            32.0 * (1.0 - 0.7 * (cs - 5.0) / 5.0),
+            (64f * droidScale).toDouble(),
             objects,
             objects.isNotEmpty() && objects.size == objectLines.size
         )

@@ -50,6 +50,8 @@ private struct BeatmapPreview: View {
     @AppStorage("localAimAssist") private var aimAssist = false
     @AppStorage("localTimingAssist") private var timingAssist = false
     @AppStorage("approachMotionBlur") private var motionBlur = true
+    @AppStorage("osuDroidTimingOffset") private var timingOffset = 0.0
+    @AppStorage("osuDroidLocalSpeed") private var songSpeed = 1.0
     @AppStorage("localSkinID") private var skinID = ""
     @State private var importSource = ImportSource.folder
     @State private var importingContent = false
@@ -97,6 +99,17 @@ private struct BeatmapPreview: View {
                     Toggle("Ayuda de puntería", isOn: $aimAssist)
                     Toggle("Ayuda de toque", isOn: $timingAssist)
                     Toggle("Desenfoque de movimiento", isOn: $motionBlur)
+                    Picker("Velocidad", selection: $songSpeed) {
+                        Text("Half Time · 0,75×").tag(0.75)
+                        Text("Normal · 1×").tag(1.0)
+                        Text("Double Time · 1,5×").tag(1.5)
+                    }
+                    LabeledContent("Retraso de notas", value: timingOffset.formatted(.number.sign(strategy: .always(includingZero: true))) + " ms")
+                    Slider(value: $timingOffset, in: -150...150, step: 1)
+                        .accessibilityLabel("Retraso de notas")
+                    if timingOffset != 0 {
+                        Button("Restablecer retraso") { timingOffset = 0 }
+                    }
                 }
 
                 if importingContent {
@@ -269,7 +282,10 @@ private struct BeatmapPreview: View {
         stop()
         errorMessage = nil
         do {
-            let options = GameplayOptions(aimAssist: aimAssist, timingAssist: timingAssist, motionBlur: motionBlur)
+            let options = GameplayOptions(
+                aimAssist: aimAssist, timingAssist: timingAssist, motionBlur: motionBlur,
+                timingOffset: timingOffset, songSpeed: songSpeed
+            )
             let textureFolder = skinLibrary.first { $0.id == skinID }?.folder
             game = PlaySession(
                 header: map.header, player: try loadAudio(map), options: options,

@@ -9,6 +9,8 @@ struct GameplayOptions {
     let aimAssist: Bool
     let timingAssist: Bool
     let motionBlur: Bool
+    let timingOffset: Double
+    let songSpeed: Double
 
     var isAssisted: Bool { aimAssist || timingAssist }
     var aimingScale: CGFloat { aimAssist ? 1.30 : 1 }
@@ -136,7 +138,7 @@ private final class PlayfieldScene: SKScene {
     private var tapRadius: CGFloat { radius * session.options.aimingScale }
     private var timingLimit: Double { session.header.mehWindow + session.options.extraTiming }
     private var fieldScale: CGFloat {
-        max(0.01, min((size.width - 24) / (512 + 4 * radius), (size.height - 104) / (512 + 4 * radius)))
+        max(0.01, min((size.width - 24) / (512 + 2 * radius), (size.height - 104) / (384 + 2 * radius)))
     }
 
     init(session: PlaySession) {
@@ -167,9 +169,12 @@ private final class PlayfieldScene: SKScene {
             try audio.setCategory(.playback)
             try audio.setActive(true)
             let player = session.player
+            player.enableRate = true
+            player.rate = Float(session.options.songSpeed)
             player.prepareToPlay()
             let firstTime = notes.first?.time ?? 0
-            let delay = max(0.15, max(session.header.audioLeadIn, session.header.preempt - firstTime + 100) / 1000)
+            let leadIn = max(session.header.audioLeadIn, session.header.preempt - firstTime + 100 - session.options.timingOffset)
+            let delay = max(0.15, leadIn / (1000 * session.options.songSpeed))
             let deviceStart = player.deviceCurrentTime + delay
             let hostStart = CACurrentMediaTime() + delay
             guard player.play(atTime: deviceStart) else {
@@ -193,7 +198,7 @@ private final class PlayfieldScene: SKScene {
         let center = CGPoint(x: size.width / 2, y: size.height / 2)
         for layer in [hitCircles, feedback] {
             layer.setScale(scale)
-            layer.position = CGPoint(x: center.x - 256 * scale, y: center.y + 208 * scale)
+            layer.position = CGPoint(x: center.x - 256 * scale, y: center.y + 192 * scale)
         }
         hud.position = CGPoint(x: size.width / 2, y: size.height - 60)
         message.position = center
@@ -203,7 +208,8 @@ private final class PlayfieldScene: SKScene {
         guard let audioStart else { return nil }
         let elapsed = CACurrentMediaTime() - audioStart
         let player = session.player
-        return (elapsed >= 0 && player.isPlaying ? player.currentTime : elapsed) * 1000
+        let playbackTime = elapsed >= 0 && player.isPlaying ? player.currentTime : elapsed * session.options.songSpeed
+        return playbackTime * 1000 - session.options.timingOffset
     }
 
     override func update(_ currentTime: TimeInterval) {
