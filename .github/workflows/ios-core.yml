@@ -8,6 +8,13 @@ on:
       - 'ios-core/**'
       - 'src/com/osudroid/beatmaps/HitWindow.kt'
       - 'src/com/osudroid/beatmaps/DroidHitWindow.kt'
+      - 'src/com/osudroid/beatmaps/hitobjects/SliderPath.kt'
+      - 'src/com/osudroid/beatmaps/hitobjects/SliderPathType.kt'
+      - 'src/com/osudroid/beatmaps/timings/**'
+      - 'src/com/osudroid/math/Precision.kt'
+      - 'src/com/osudroid/math/Vector2.kt'
+      - 'src/com/osudroid/utils/PathApproximation.kt'
+      - 'tests/test/kotlin/com/osudroid/beatmaps/hitobject/SliderPathTest.kt'
   workflow_dispatch:
 
 permissions:
@@ -24,6 +31,11 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Test the upstream slider geometry
+        run: |
+          export JAVA_HOME="$(/usr/libexec/java_home -v 17)"
+          bash ./gradlew --project-dir ios-core --no-daemon jvmTest
+
       - name: Build for iPhone and Simulator
         run: |
           export JAVA_HOME="$(/usr/libexec/java_home -v 17)"
@@ -39,6 +51,7 @@ jobs:
             bundle="$framework/$variant/OsuDroidCore.framework"
             test -f "$bundle/OsuDroidCore"
             grep -q 'DroidHitWindow' "$bundle/Headers/OsuDroidCore.h"
+            grep -q 'SliderPath' "$bundle/Headers/OsuDroidCore.h"
           done
           ditto -c -k --keepParent "$framework" "$RUNNER_TEMP/OsuDroidCore.zip"
 

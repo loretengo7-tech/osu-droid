@@ -512,7 +512,7 @@ private final class CircleGameScene: SKScene {
             visual.addChild(decoration)
         }
 
-        let number = comboNode(note.comboNumber)
+        let number = comboNode(Int(note.comboNumber))
         number.zPosition = 1
         visual.addChild(number)
 
