@@ -134,7 +134,7 @@ private struct BeatmapPreview: View {
             }
             .navigationTitle("osu!droid · iOS")
         }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [importSource.archiveKind?.allowedArchiveType ?? .folder]) { result in
+        .fileImporter(isPresented: $importing, allowedContentTypes: importSource.archiveKind.map { [$0.allowedArchiveType, .zip] } ?? [.folder]) { result in
             do {
                 let url = try result.get()
                 if let kind = importSource.archiveKind {
@@ -144,6 +144,14 @@ private struct BeatmapPreview: View {
                 }
             } catch {
                 errorMessage = error.localizedDescription
+            }
+        }
+        .onOpenURL { url in
+            guard url.isFileURL else { return }
+            switch url.pathExtension.lowercased() {
+            case "osz": importArchive(url, kind: .maps)
+            case "osk": importArchive(url, kind: .skins)
+            default: break
             }
         }
         .task { reloadLibrary() }
@@ -168,6 +176,10 @@ private struct BeatmapPreview: View {
     }
 
     private func importArchive(_ url: URL, kind: LocalContentKind) {
+        guard !importingContent else {
+            errorMessage = "Esperá a que termine la importación actual."
+            return
+        }
         importingContent = true
         errorMessage = nil
         Task {

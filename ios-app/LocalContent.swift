@@ -10,7 +10,8 @@ enum LocalContentKind: String, Sendable {
     var archiveExtension: String { self == .maps ? "osz" : "osk" }
 
     var allowedArchiveType: UTType {
-        UTType(filenameExtension: archiveExtension, conformingTo: .zip) ?? .zip
+        UTType("tech.loretengo7.osudroid." + archiveExtension)
+            ?? UTType(filenameExtension: archiveExtension, conformingTo: .zip) ?? .zip
     }
 
     var maximumSize: UInt64 { self == .maps ? 512 * 1024 * 1024 : 256 * 1024 * 1024 }

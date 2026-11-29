@@ -10,6 +10,35 @@ targets:
   OsuDroidIOS:
     type: application
     platform: iOS
+    info:
+      path: Generated/Info.plist
+      properties:
+        CFBundleDisplayName: osu!droid
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        UILaunchScreen: {}
+        CADisableMinimumFrameDurationOnPhone: true
+        LSSupportsOpeningDocumentsInPlace: true
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: osu! beatmap archive
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [tech.loretengo7.osudroid.osz]
+          - CFBundleTypeName: osu! skin archive
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [tech.loretengo7.osudroid.osk]
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: tech.loretengo7.osudroid.osz
+            UTTypeDescription: osu! beatmap archive
+            UTTypeConformsTo: [public.zip-archive]
+            UTTypeTagSpecification:
+              public.filename-extension: [osz]
+          - UTTypeIdentifier: tech.loretengo7.osudroid.osk
+            UTTypeDescription: osu! skin archive
+            UTTypeConformsTo: [public.zip-archive]
+            UTTypeTagSpecification:
+              public.filename-extension: [osk]
     sources:
       - OsuDroidIOS.swift
       - LocalContent.swift
@@ -18,10 +47,9 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: tech.loretengo7.osudroid.ios
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: osu!droid
-        INFOPLIST_KEY_UILaunchScreen_Generation: YES
-        INFOPLIST_KEY_CADisableMinimumFrameDurationOnPhone: YES
         SWIFT_VERSION: "5.0"
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
         TARGETED_DEVICE_FAMILY: 1
     dependencies:
       - framework: ../ios-core/build/XCFrameworks/release/OsuDroidCore.xcframework

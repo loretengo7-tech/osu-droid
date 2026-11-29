@@ -23,10 +23,26 @@ struct PlaySession: Identifiable {
     let skin: SkinTextures?
 }
 
+private struct PlayResults {
+    let score: Int
+    let maxCombo: Int
+    let great: Int
+    let good: Int
+    let meh: Int
+    let misses: Int
+    let assisted: Bool
+
+    var accuracy: Double {
+        let count = great + good + meh + misses
+        return count == 0 ? 1 : Double(great * 6 + good * 2 + meh) / Double(count * 6)
+    }
+}
+
 struct PlaySessionView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @State private var scene: PlayfieldScene
+    @State private var results: PlayResults?
 
     init(session: PlaySession) {
         _scene = State(initialValue: PlayfieldScene(session: session))
@@ -36,12 +52,36 @@ struct PlaySessionView: View {
         ZStack(alignment: .topLeading) {
             Color.black.ignoresSafeArea()
             SpriteView(scene: scene, preferredFramesPerSecond: 120)
+            if let results {
+                Color.black.opacity(0.78)
+                VStack(spacing: 16) {
+                    Text("Resultados").font(.title2.bold())
+                    Text(results.score.formatted()).font(.largeTitle.monospacedDigit().bold())
+                    Text(results.accuracy.formatted(.percent.precision(.fractionLength(2))) + " de precisión")
+                    Text("Combo máximo \(results.maxCombo)×")
+                    Text("300: \(results.great)   100: \(results.good)   50: \(results.meh)   Fallos: \(results.misses)")
+                        .font(.subheadline.monospacedDigit())
+                        .multilineTextAlignment(.center)
+                    if results.assisted {
+                        Text("Partida asistida").foregroundStyle(.secondary)
+                    }
+                    Button("Volver al mapa") { dismiss() }.buttonStyle(.borderedProminent)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(24)
+                .foregroundStyle(.white)
+            }
+
             Button("Salir") { dismiss() }
                 .buttonStyle(.bordered)
                 .tint(.white)
                 .padding(8)
         }
-        .onDisappear { scene.stop() }
+        .onAppear { scene.onFinish = { results = $0 } }
+        .onDisappear {
+            scene.onFinish = nil
+            scene.stop()
+        }
         .onChange(of: scenePhase) {
             if scenePhase != .active { dismiss() }
         }
@@ -50,7 +90,7 @@ struct PlaySessionView: View {
 
 @MainActor
 private final class PlayfieldScene: SKScene {
-    private enum Result: Int {
+    private enum Result: Int, Hashable {
         case miss = 0, meh = 50, good = 100, great = 300
 
         var color: UIColor {
@@ -85,7 +125,9 @@ private final class PlayfieldScene: SKScene {
     private var nextVisible = 0
     private var combo = 0
     private var score = 0
-    private var hits = 0
+    private var maxCombo = 0
+    private var counts: [Result: Int] = [:]
+    var onFinish: ((PlayResults) -> Void)?
     private var audioStart: CFTimeInterval?
     private var finishedAt: Double?
 
@@ -178,7 +220,11 @@ private final class PlayfieldScene: SKScene {
             if finishedAt == nil { finishedAt = time + 400 }
             if let finishedAt, time >= finishedAt {
                 stop()
-                message.text = "Fin · \(hits)/\(notes.count) aciertos"
+                onFinish?(PlayResults(
+                    score: score, maxCombo: maxCombo, great: counts[.great, default: 0],
+                    good: counts[.good, default: 0], meh: counts[.meh, default: 0],
+                    misses: counts[.miss, default: 0], assisted: session.options.isAssisted
+                ))
             }
             return
         }
@@ -528,8 +574,8 @@ private final class PlayfieldScene: SKScene {
             let bonus = Double(result.rawValue * combo) * session.header.scoreMultiplier / 25
             score += max(0, result.rawValue + Int(bonus))
             if incrementCombo { combo += 1 }
-            hits += 1
         }
+        counts[result, default: 0] += 1
         updateHUD()
 
         let note = notes[index]
@@ -551,6 +597,7 @@ private final class PlayfieldScene: SKScene {
     }
 
     private func updateHUD() {
+        maxCombo = max(maxCombo, combo)
         let assisted = session.options.isAssisted ? " · Ayuda" : ""
         hud.text = "Puntos \(score)   Combo \(combo)×\(assisted)"
     }
