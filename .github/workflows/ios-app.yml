@@ -1,0 +1,45 @@
+name: osu!droid iOS App
+
+on:
+  push:
+    branches: [ios-port-exploration]
+    paths:
+      - '.github/workflows/ios-app.yml'
+      - 'ios-app/**'
+      - 'ios-core/**'
+
+permissions:
+  contents: read
+
+jobs:
+  build-ios-app:
+    runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.4.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Compile the shared osu!droid core
+        run: |
+          export JAVA_HOME="$(/usr/libexec/java_home -v 17)"
+          bash ./gradlew --project-dir ios-core --no-daemon \
+            assembleOsuDroidCoreReleaseXCFramework
+
+      - name: Generate the Xcode project
+        working-directory: ios-app
+        run: |
+          if ! command -v xcodegen >/dev/null; then
+            brew install xcodegen
+          fi
+          xcodegen generate
+
+      - name: Compile the app for iPhone
+        run: |
+          xcodebuild -project ios-app/OsuDroidIOS.xcodeproj -scheme OsuDroidIOS \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/osudroid-ios-build" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+          test -x "$RUNNER_TEMP/osudroid-ios-build/Build/Products/Release-iphoneos/OsuDroidIOS.app/OsuDroidIOS"
