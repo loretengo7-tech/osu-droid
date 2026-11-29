@@ -508,7 +508,7 @@ private final class PlayfieldScene: SKScene {
                 visual.addChild(ball)
             }
 
-            visual.addChild(circleNode(texture: skin..hitCircle, filled: true))
+            visual.addChild(circleNode(texture: skin.hitCircle, filled: true))
             if let overlay = session.skin?.hitCircleOverlay {
                 let decoration = circleNode(texture: overlay, filled: false)
                 decoration.zPosition = 0.5
