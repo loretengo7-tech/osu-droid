@@ -161,6 +161,25 @@ struct SkinTextures {
     let digits: [String: SKTexture]
     let results: [Int: SKTexture]
 
+    init(bundled: Bool) {
+        func texture(_ filename: String) -> SKTexture? {
+            guard bundled,
+                  let url = Bundle.main.url(forResource: filename, withExtension: "png", subdirectory: "assets/gfx"),
+                  let image = UIImage(contentsOfFile: url.path),
+                  image.size.width <= 4_096, image.size.height <= 4_096 else { return nil }
+            return SKTexture(image: image)
+        }
+        hitCircle = texture("hitcircle")
+        hitCircleOverlay = texture("hitcircleoverlay")
+        approachCircle = texture("approachcircle")
+        digits = Dictionary(uniqueKeysWithValues: (0...9).compactMap { digit in
+            texture("default-\\(digit)").map { (String(digit), $0) }
+        })
+        results = Dictionary(uniqueKeysWithValues: [0, 50, 100, 300].compactMap { result in
+            texture("hit\\(result)").map { (result, $0) }
+        })
+    }
+
     init?(folder: URL) {
         let manager = FileManager.default
         let candidates = [folder] + ContentLibrary.directories(containingFileExtension: "png", in: folder)
