@@ -134,6 +134,7 @@ private final class PlayfieldScene: SKScene {
     private var finishedAt: Double?
 
     private var notes: [IosBeatmapObject] { session.header.objects }
+    private var skin: SkinTextures { session.skin ?? SkinTextures(bundled: true) }
     private var radius: CGFloat { CGFloat(session.header.circleRadius) }
     private var tapRadius: CGFloat { radius * session.options.aimingScale }
     private var timingLimit: Double { session.header.mehWindow + session.options.extraTiming }
@@ -507,7 +508,7 @@ private final class PlayfieldScene: SKScene {
                 visual.addChild(ball)
             }
 
-            visual.addChild(circleNode(texture: session.skin?.hitCircle, filled: true))
+            visual.addChild(circleNode(texture: skin..hitCircle, filled: true))
             if let overlay = session.skin?.hitCircleOverlay {
                 let decoration = circleNode(texture: overlay, filled: false)
                 decoration.zPosition = 0.5
