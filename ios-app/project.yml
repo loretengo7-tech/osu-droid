@@ -47,6 +47,8 @@ targets:
       - OsuDroidIOS.swift
       - LocalContent.swift
       - Playfield.swift
+    resources:
+      - ../assets
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: tech.loretengo7.osudroid.ios
