@@ -1,0 +1,49 @@
+name: osu!droid iOS Core
+
+on:
+  push:
+    branches: [ios-port-exploration]
+    paths:
+      - '.github/workflows/ios-core.yml'
+      - 'ios-core/**'
+      - 'src/com/osudroid/beatmaps/HitWindow.kt'
+      - 'src/com/osudroid/beatmaps/DroidHitWindow.kt'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-ios-core:
+    runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.4.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Build for iPhone and Simulator
+        run: |
+          export JAVA_HOME="$(/usr/libexec/java_home -v 17)"
+          xcodebuild -version
+          bash ./gradlew --project-dir ios-core --no-daemon \
+            assembleOsuDroidCoreReleaseXCFramework
+
+      - name: Check and package the framework
+        shell: bash
+        run: |
+          framework=ios-core/build/XCFrameworks/release/OsuDroidCore.xcframework
+          for variant in ios-arm64 ios-arm64-simulator; do
+            bundle="$framework/$variant/OsuDroidCore.framework"
+            test -f "$bundle/OsuDroidCore"
+            grep -q 'DroidHitWindow' "$bundle/Headers/OsuDroidCore.h"
+          done
+          ditto -c -k --keepParent "$framework" "$RUNNER_TEMP/OsuDroidCore.zip"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: OsuDroidCore
+          path: ${{ runner.temp }}/OsuDroidCore.zip
+          if-no-files-found: error
