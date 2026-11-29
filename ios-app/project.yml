@@ -1,0 +1,26 @@
+name: OsuDroidIOS
+options:
+  deploymentTarget:
+    iOS: "17.0"
+targets:
+  OsuDroidIOS:
+    type: application
+    platform: iOS
+    sources:
+      - OsuDroidIOS.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: tech.loretengo7.osudroid.ios
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: osu!droid
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: 1
+    dependencies:
+      - framework: ../ios-core/build/XCFrameworks/release/OsuDroidCore.xcframework
+        embed: false
+schemes:
+  OsuDroidIOS:
+    build:
+      targets:
+        OsuDroidIOS: all
