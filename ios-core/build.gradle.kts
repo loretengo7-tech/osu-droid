@@ -55,6 +55,11 @@ val prepareSharedSources by tasks.registering(Sync::class) {
                     .replace("toFlatten.pop()", "toFlatten.removeFirst()")
                     .replace("freeBuffers.push(", "freeBuffers.addFirst(")
                     .replace("freeBuffers.pop()", "freeBuffers.removeFirst()")
+                    .replace("Math.PI", "PI")
+                    .replace(
+                        "System.arraycopy(subdivisionBuffer1, 1, subdivisionBuffer2, count, count - 1)",
+                        "subdivisionBuffer1.copyInto(subdivisionBuffer2, count, 1, count)"
+                    )
             }
         }
     }
