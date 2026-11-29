@@ -2,7 +2,7 @@ name: osu!droid iOS App
 
 on:
   push:
-    branches: [ios-port-exploration]
+    branches: [ios-port-exploration, practice-assist-replay]
     paths:
       - '.github/workflows/ios-app.yml'
       - 'ios-app/**'
