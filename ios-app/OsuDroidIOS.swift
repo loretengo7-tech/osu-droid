@@ -38,6 +38,26 @@ private enum PreviewError: LocalizedError {
 }
 
 private struct BeatmapPreview: View {
+    private enum ImportSource {
+        case folder, maps, skins
+
+        var archiveKind: LocalContentKind? {
+            switch self {
+            case .folder: return nil
+            case .maps: return .maps
+            case .skins: return .skins
+            }
+        }
+    }
+
+    @AppStorage("localAimAssist") private var aimAssist = false
+    @AppStorage("localTimingAssist") private var timingAssist = false
+    @AppStorage("approachMotionBlur") private var motionBlur = true
+    @AppStorage("localSkinID") private var skinID = ""
+    @State private var importSource = ImportSource.folder
+    @State private var importingContent = false
+    @State private var songLibrary: [StoredContent] = []
+    @State private var skinLibrary: [StoredContent] = []
     @State private var importing = false
     @State private var folder: URL?
     @State private var maps: [PreviewMap] = []
@@ -51,7 +71,40 @@ private struct BeatmapPreview: View {
     var body: some View {
         NavigationStack {
             Form {
-                Button("Abrir carpeta del mapa") { importing = true }
+                Section("Mapas") {
+                    Link("Buscar y descargar mapas", destination: URL(string: "https://osu.ppy.sh/beatmapsets")!)
+                    Button("Importar mapa .osz") { choose(.maps) }
+                    Button("Abrir carpeta del mapa") { choose(.folder) }
+                    ForEach(songLibrary) { entry in
+                        Button(entry.name) {
+                            do { try openImportedMap(entry) }
+                            catch { errorMessage = error.localizedDescription }
+                        }
+                    }
+                }
+                .disabled(importingContent)
+
+                Section("Skins") {
+                    Link("Buscar skins de la comunidad", destination: URL(string: "https://osu.ppy.sh/wiki/en/Skinning")!)
+                    Button("Importar skin .osk") { choose(.skins) }
+                    Picker("Skin", selection: $skinID) {
+                        Text("Predeterminada").tag("")
+                        ForEach(skinLibrary) { entry in
+                            Text(entry.name).tag(entry.id)
+                        }
+                    }
+                }
+                .disabled(importingContent)
+
+                Section("Ajustes de juego local") {
+                    Toggle("Ayuda de puntería", isOn: $aimAssist)
+                    Toggle("Ayuda de toque", isOn: $timingAssist)
+                    Toggle("Desenfoque de movimiento", isOn: $motionBlur)
+                }
+
+                if importingContent {
+                    ProgressView("Importando…")
+                }
 
                 if let map = selectedMap {
                     Section {
@@ -84,10 +137,19 @@ private struct BeatmapPreview: View {
             }
             .navigationTitle("osu!droid · iOS")
         }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.folder]) { result in
-            do { try open(result.get()) }
-            catch { errorMessage = error.localizedDescription }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [importSource.archiveKind?.allowedArchiveType ?? .folder]) { result in
+            do {
+                let url = try result.get()
+                if let kind = importSource.archiveKind {
+                    importArchive(url, kind: kind)
+                } else {
+                    try open(url)
+                }
+            } catch {
+                errorMessage = error.localizedDescription
+            }
         }
+        .task { reloadLibrary() }
         .fullScreenCover(item: $game) { session in
             CircleGameView(session: session)
         }
@@ -95,6 +157,50 @@ private struct BeatmapPreview: View {
             stop()
             errorMessage = nil
         }
+    }
+
+    private func choose(_ source: ImportSource) {
+        importSource = source
+        importing = true
+    }
+
+    private func reloadLibrary() {
+        songLibrary = ContentLibrary.list(.maps)
+        skinLibrary = ContentLibrary.list(.skins)
+        if !skinLibrary.contains(where: { $0.id == skinID }) { skinID = "" }
+    }
+
+    private func importArchive(_ url: URL, kind: LocalContentKind) {
+        importingContent = true
+        errorMessage = nil
+        Task {
+            defer { importingContent = false }
+            do {
+                let entry = try await Task.detached(priority: .userInitiated) {
+                    try ContentLibrary.importArchive(url, kind: kind)
+                }.value
+                reloadLibrary()
+                if kind == .maps {
+                    try openImportedMap(entry)
+                } else {
+                    skinID = entry.id
+                }
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    private func openImportedMap(_ entry: StoredContent) throws {
+        for directory in ContentLibrary.directories(containingFileExtension: "osu", in: entry.folder) {
+            do {
+                try open(directory)
+                return
+            } catch PreviewError.noMaps {
+                continue
+            }
+        }
+        throw PreviewError.noMaps
     }
 
     private func hitWindows(_ map: PreviewMap) -> String {
@@ -154,7 +260,12 @@ private struct BeatmapPreview: View {
         stop()
         errorMessage = nil
         do {
-            game = CircleSession(header: map.header, player: try loadAudio(map))
+            let options = GameplayOptions(aimAssist: aimAssist, timingAssist: timingAssist, motionBlur: motionBlur)
+            let textureFolder = skinLibrary.first { $0.id == skinID }?.folder
+            game = CircleSession(
+                header: map.header, player: try loadAudio(map), options: options,
+                skin: textureFolder.flatMap { SkinTextures(folder: $0) }
+            )
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -184,10 +295,22 @@ private struct BeatmapPreview: View {
     }
 }
 
+private struct GameplayOptions {
+    let aimAssist: Bool
+    let timingAssist: Bool
+    let motionBlur: Bool
+
+    var isAssisted: Bool { aimAssist || timingAssist }
+    var aimingScale: CGFloat { aimAssist ? 1.30 : 1 }
+    var extraTiming: Double { timingAssist ? 45 : 0 }
+}
+
 private struct CircleSession: Identifiable {
     let id = UUID()
     let header: IosBeatmapHeader
     let player: AVAudioPlayer
+    let options: GameplayOptions
+    let skin: SkinTextures?
 }
 
 private struct CircleGameView: View {
@@ -202,7 +325,7 @@ private struct CircleGameView: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             Color.black.ignoresSafeArea()
-            SpriteView(scene: scene, preferredFramesPerSecond: 60)
+            SpriteView(scene: scene, preferredFramesPerSecond: 120)
             Button("Salir") { dismiss() }
                 .buttonStyle(.bordered)
                 .tint(.white)
@@ -215,6 +338,7 @@ private struct CircleGameView: View {
     }
 }
 
+@MainActor
 private final class CircleGameScene: SKScene {
     private enum Result: Int {
         case miss = 0, meh = 50, good = 100, great = 300
@@ -245,6 +369,8 @@ private final class CircleGameScene: SKScene {
 
     private var notes: [IosBeatmapCircle] { session.header.circles }
     private var radius: CGFloat { CGFloat(session.header.circleRadius) }
+    private var tapRadius: CGFloat { radius * session.options.aimingScale }
+    private var timingLimit: Double { session.header.mehWindow + session.options.extraTiming }
     private var fieldScale: CGFloat {
         max(0.01, min((size.width - 24) / (512 + 4 * radius), (size.height - 104) / (512 + 4 * radius)))
     }
@@ -334,20 +460,30 @@ private final class CircleGameScene: SKScene {
             let progress = max(0, min(1, remaining / preempt))
             visual.alpha = CGFloat(min(1, (1 - progress) * preempt / 400))
             visual.childNode(withName: "approach")?.setScale(CGFloat(1 + 2 * progress))
+            if let trail = visual.childNode(withName: "approachTrail") {
+                let previous = min(1, max(0, (remaining + 42) / preempt))
+                trail.setScale(CGFloat(1 + 2 * previous))
+                trail.alpha = remaining > 0 ? 0.22 : 0
+            }
         }
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard let time = now() else { return }
         expire(before: time)
-        for touch in touches {
-            guard firstUnresolved < notes.count else { break }
+        var positions = touches.map { $0.location(in: hitCircles) }
+        while firstUnresolved < notes.count && !positions.isEmpty {
             let index = firstUnresolved
             let note = notes[index]
             let timingError = abs(note.time - time)
-            guard timingError <= session.header.mehWindow else { continue }
-            let position = touch.location(in: hitCircles)
-            guard hypot(position.x - CGFloat(note.x), position.y + CGFloat(note.y)) <= radius else { continue }
+            guard timingError <= timingLimit else { break }
+
+            let x = CGFloat(note.x)
+            let y = -CGFloat(note.y)
+            guard let match = positions.indices.min(by: {
+                hypot(positions[$0].x - x, positions[$0].y - y) < hypot(positions[$1].x - x, positions[$1].y - y)
+            }), hypot(positions[match].x - x, positions[match].y - y) <= tapRadius else { break }
+            positions.remove(at: match)
 
             let result: Result
             if timingError <= session.header.greatWindow { result = .great }
@@ -358,7 +494,7 @@ private final class CircleGameScene: SKScene {
     }
 
     private func expire(before time: Double) {
-        while firstUnresolved < notes.count, notes[firstUnresolved].time + session.header.mehWindow < time {
+        while firstUnresolved < notes.count, notes[firstUnresolved].time + timingLimit < time {
             register(firstUnresolved, result: .miss)
         }
     }
@@ -368,28 +504,68 @@ private final class CircleGameScene: SKScene {
         let visual = SKNode()
         visual.position = CGPoint(x: CGFloat(note.x), y: -CGFloat(note.y))
         visual.zPosition = -CGFloat(index)
-        let circle = SKShapeNode(circleOfRadius: radius)
-        circle.fillColor = UIColor(red: 0.12, green: 0.50, blue: 0.56, alpha: 0.9)
-        circle.strokeColor = .white
-        circle.lineWidth = 2.5
-
-        let number = SKLabelNode(text: String(note.comboNumber))
-        number.fontName = "AvenirNext-DemiBold"
-        number.fontSize = radius
-        number.verticalAlignmentMode = .center
-        number.zPosition = 1
-
-        let approach = SKShapeNode(circleOfRadius: radius)
-        approach.name = "approach"
-        approach.strokeColor = .systemTeal
-        approach.lineWidth = 2
-        approach.zPosition = 2
-
+        let circle = circleNode(texture: session.skin?.hitCircle, filled: true)
         visual.addChild(circle)
+        if let overlay = session.skin?.hitCircleOverlay {
+            let decoration = circleNode(texture: overlay, filled: false)
+            decoration.zPosition = 0.5
+            visual.addChild(decoration)
+        }
+
+        let number = comboNode(note.comboNumber)
+        number.zPosition = 1
         visual.addChild(number)
+
+        let approach = circleNode(texture: session.skin?.approachCircle, filled: false)
+        approach.name = "approach"
+        approach.zPosition = 2
         visual.addChild(approach)
+
+        if session.options.motionBlur {
+            let trail = circleNode(texture: session.skin?.approachCircle, filled: false)
+            trail.name = "approachTrail"
+            trail.zPosition = 1.5
+            trail.alpha = 0
+            visual.addChild(trail)
+        }
         hitCircles.addChild(visual)
         visuals[index] = visual
+    }
+
+    private func circleNode(texture: SKTexture?, filled: Bool) -> SKNode {
+        if let texture {
+            return SKSpriteNode(texture: texture, size: CGSize(width: radius * 2, height: radius * 2))
+        }
+        let shape = SKShapeNode(circleOfRadius: radius)
+        shape.strokeColor = filled ? .white : .systemTeal
+        shape.lineWidth = filled ? 2.5 : 2
+        if filled {
+            shape.fillColor = UIColor(red: 0.12, green: 0.50, blue: 0.56, alpha: 0.9)
+        }
+        return shape
+    }
+
+    private func comboNode(_ value: Int) -> SKNode {
+        let text = String(value)
+        let digits = text.compactMap { session.skin?.digits[String($0)] }
+        if digits.count == text.count {
+            let group = SKNode()
+            let spacing = min(radius * 0.55, radius * 1.6 / CGFloat(digits.count))
+            for (index, texture) in digits.enumerated() {
+                let digit = SKSpriteNode(texture: texture)
+                let size = texture.size()
+                let aspect = size.width / max(1, size.height)
+                digit.size = CGSize(width: min(spacing, radius * aspect), height: min(radius, spacing / max(0.1, aspect)))
+                digit.position.x = (CGFloat(index) - CGFloat(digits.count - 1) / 2) * spacing
+                group.addChild(digit)
+            }
+            return group
+        }
+        let label = SKLabelNode(text: text)
+        label.fontName = "AvenirNext-DemiBold"
+        label.fontSize = radius
+        label.verticalAlignmentMode = .center
+        return label
     }
 
     private func register(_ index: Int, result: Result) {
@@ -407,18 +583,26 @@ private final class CircleGameScene: SKScene {
         updateHUD()
 
         let note = notes[index]
-        let label = SKLabelNode(text: result == .miss ? "Miss" : String(result.rawValue))
-        label.fontName = "AvenirNext-Bold"
-        label.fontSize = 25
-        label.fontColor = result.color
-        label.position = CGPoint(x: CGFloat(note.x), y: -CGFloat(note.y))
-        label.zPosition = 20
-        feedback.addChild(label)
-        label.run(.sequence([.fadeOut(withDuration: 0.35), .removeFromParent()]))
+        let indicator: SKNode
+        if let image = session.skin?.results[result.rawValue] {
+            let size = image.size()
+            indicator = SKSpriteNode(texture: image, size: CGSize(width: radius * 2, height: radius * 2 * size.height / max(1, size.width)))
+        } else {
+            let label = SKLabelNode(text: result == .miss ? "Miss" : String(result.rawValue))
+            label.fontName = "AvenirNext-Bold"
+            label.fontSize = 25
+            label.fontColor = result.color
+            indicator = label
+        }
+        indicator.position = CGPoint(x: CGFloat(note.x), y: -CGFloat(note.y))
+        indicator.zPosition = 20
+        feedback.addChild(indicator)
+        indicator.run(.sequence([.fadeOut(withDuration: 0.35), .removeFromParent()]))
     }
 
     private func updateHUD() {
-        hud.text = "Puntos \(score)   Combo \(combo)×"
+        let assisted = session.options.isAssisted ? " · Ayuda" : ""
+        hud.text = "Puntos \(score)   Combo \(combo)×\(assisted)"
     }
 
     func stop() {

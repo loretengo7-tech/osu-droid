@@ -68,6 +68,8 @@ jobs:
           fi
           /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$package/Info.plist"
           /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$package/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Set :CADisableMinimumFrameDurationOnPhone true' "$package/Info.plist" 2>/dev/null ||
+            /usr/libexec/PlistBuddy -c 'Add :CADisableMinimumFrameDurationOnPhone bool true' "$package/Info.plist"
           test ! -e "$package/_CodeSignature"
           test ! -e "$package/embedded.mobileprovision"
           (
